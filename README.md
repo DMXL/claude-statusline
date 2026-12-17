@@ -76,7 +76,7 @@ Colours live in the `C_*` block at the top of the script, one line each.
 
 ## The usage group
 
-`total_input_tokens` and `used_percentage` come straight from the payload, and both are read off one thing: the `usage` object on the last assistant message in the transcript. Claude Code derives its whole context gauge from that message, so whatever is on it is what the bar shows.
+The bar shows the share of the full model window in use. It divides `total_input_tokens` by `context_window_size` and rounds to the nearest whole percent. For example, 376.2k tokens in a 1M window shows 38%. Claude Code can report 54% for the same reading when its automatic compaction window is 691.5k. The bar uses that supplied `used_percentage` only as a fallback when the window size is missing or invalid. Automatic compaction still runs on its own schedule.
 
 That makes one payload impossible to take at face value. `used_percentage` is `null` until the first assistant message, and the group is absent for as long as that holds. Once it is a number the harness has found a message to read usage off, and `total_input_tokens` cannot then honestly be zero, since a window holding a message holds thousands of tokens. Zero there means the message carried an all-zero usage object, and the gauge reads a flat 0% until some later message arrives to correct it.
 

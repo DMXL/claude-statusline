@@ -431,14 +431,14 @@ ctx_group() {
     | grep -oE '([0-9][0-9.]*[kM]? )?[0-9]+%$'
 }
 
-ctx_read() { # total_input_tokens, used_percentage (JSON literals)
-  printf '%s' "{\"cwd\":\"$ctx_dir\",\"session_id\":\"context\",\"context_window\":{\"total_input_tokens\":$1,\"used_percentage\":$2}}" \
+ctx_read() { # total_input_tokens, used_percentage, optional context_window_size
+  printf '%s' "{\"cwd\":\"$ctx_dir\",\"session_id\":\"context\",\"context_window\":{\"total_input_tokens\":$1,\"used_percentage\":$2${3:+,\"context_window_size\":$3}}}" \
     | env COLUMNS=200 CLAUDE_STATUSLINE_STATE="$ctx_state" bash "$script" | strip | ctx_group
 }
 
-ctx_step() { # label, tokens, used, expected
+ctx_step() { # label, tokens, used, expected, optional window size
   local got
-  got="$(ctx_read "$2" "$3")"
+  got="$(ctx_read "$2" "$3" "${5:-}")"
   if [ "$check" -eq 0 ]; then
     printf '%-38s -> %s\n' "$1" "$got"
     return
@@ -454,6 +454,13 @@ ctx_step() { # label, tokens, used, expected
 [ "$check" -eq 0 ] && echo && echo "── context cache ──"
 
 rm -f "$ctx_state"
+# The harness can report a percentage of the smaller compaction window.
+ctx_step "ctx: full model window"           376200 54   "376.2k 38%" 1000000
+ctx_step "ctx: cache holds corrected value" 0      0    "376.2k 38%" 1000000
+ctx_step "ctx: smaller model window"        72950  54   "72.9k 36%"  200000
+ctx_step "ctx: zero size falls back"        8200   12   "8.2k 12%"   0
+ctx_step "ctx: invalid size falls back"     8200   12   "8.2k 12%"   '"bad"'
+ctx_step "ctx: no reading with known size"  0      null ""           1000000
 ctx_step "ctx: a reading is shown"           142347 71   "142.3k 71%"
 ctx_step "ctx: a zeroed usage holds it"      0      0    "142.3k 71%"
 ctx_step "ctx: and goes on holding it"       0      0    "142.3k 71%"

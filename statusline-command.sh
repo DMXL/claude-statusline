@@ -10,15 +10,24 @@ input=$(cat)
 
 # One jq pass. The unit separator keeps empty fields intact, which a tab would
 # not: bash treats tab as IFS whitespace and collapses runs of it.
+# used_percentage can measure the smaller compaction window. Compute occupancy
+# against the full model window before caching, preserving null as no reading.
 IFS=$'\037' read -r cwd model effort tokens used session <<< "$(
-  printf '%s' "$input" | jq -r '[
-    (.cwd // .workspace.current_dir // ""),
-    (.model.display_name // ""),
-    (.effort.level // ""),
-    (.context_window.total_input_tokens // 0 | tostring),
-    (.context_window.used_percentage // "" | tostring),
-    (.session_id // "")
-  ] | join("\u001f")' 2>/dev/null
+  printf '%s' "$input" | jq -r '
+    (.context_window.total_input_tokens // 0) as $tokens |
+    .context_window.context_window_size as $size |
+    .context_window.used_percentage as $used |
+    [
+      (.cwd // .workspace.current_dir // ""),
+      (.model.display_name // ""),
+      (.effort.level // ""),
+      $tokens,
+      (if ($used | type) == "number" and ($tokens | type) == "number"
+          and ($size | type) == "number" and $size > 0
+       then ($tokens * 100 / $size | round)
+       else ($used // "") end),
+      (.session_id // "")
+    ] | join("\u001f")' 2>/dev/null
 )"
 
 # ── Session state ────────────────────────────────────────────────────────────

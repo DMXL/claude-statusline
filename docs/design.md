@@ -69,7 +69,7 @@ Colour coded rather than merely printed, because the level is the thing worth sp
 
 ## The usage bar
 
-Six cells, driven by `used_percentage` so the fill and the colour point the same way.
+Six cells. The fill, colour and printed percentage all use the same rounded share of the full model window, not the share of the automatic compaction window.
 
 | Used | Constant | Colour |
 |---|---|---|

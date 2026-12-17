@@ -148,12 +148,20 @@ if [ -n "$plan" ]; then
     # Tabs go because the fields are joined by one separator and split by it
     # alone; a stray tab in a title would not break that, but a stray \037
     # would, and stripping both is cheaper than reasoning about which.
-    function clean(s) {
+    function clean(s,   endpos) {
       gsub(/[\t\037]/, " ", s)
       sub(/[[:space:]]+$/, "", s)
       sub(/^[Pp]hase[[:space:]]*[0-9]+[[:space:]]*[.:)-]?[[:space:]]*/, "", s)
+      # Extract the leading bold title before fingerprinting or checking length.
+      # The first closing pair ends it, regardless of how the description starts.
+      if (substr(s, 1, 2) == "**") {
+        endpos = index(substr(s, 3), "**")
+        if (endpos > 1) return substr(s, 3, endpos - 1)
+      }
       return s
     }
+    # A bold checklist entry can also start directly with the checkbox.
+    /^\[[xX\/~ -]\] \*\*/ { $0 = "- " $0 }
     /^- \[[xX]\] /  { n++; v = see(substr($0, 7))
                       if (!pi) { di = 1; dtxt = substr($0, 7); dpos = n; dnum = v }
                       next }

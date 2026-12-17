@@ -263,6 +263,17 @@ case_phase "live reordered" "3/5: D" '- [x] Phase 0: A
 case_phase "live long title" "2/2" '- [x] Phase 1: A
 - [/] Phase 2: A title that is definitely longer than thirty two characters'
 
+# Only the leading bold title counts toward the 32 character limit.
+case_phase "bold pending" "$ARROW 1/2: Setup" '- [ ] **Setup**: Prepare the workspace and **all dependencies**
+- [ ] **Ship**'
+case_phase "bold live" "2/3: 数据收集" '- [/] Phase 2: **数据收集** 这里是说明文字
+- [ ] Phase 3: Ship'
+case_phase "bold bare checkbox" "$ARROW 1/1: Setup" '[ ] **Setup**: description'
+case_phase "bold at limit" "$CHECK 1/1: 12345678901234567890123456789012" '- [x] **12345678901234567890123456789012**: done'
+case_phase "bold over limit" "1/1" '- [/] **123456789012345678901234567890123**: details'
+case_phase "inline bold" "1/1: Check **inputs**" '- [/] Check **inputs**'
+case_phase "unclosed bold" "1/1: **Setup" '- [/] **Setup'
+
 # The flash pair, asserted from both ends of the five seconds. Every one of these
 # renders twice below with a later clock, because half the contract of this
 # segment is what it stops saying.

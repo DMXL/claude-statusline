@@ -26,7 +26,7 @@ Groups with nothing in them disappear along with their divider, so a non-repo di
 | Rung | Effect |
 |---|---|
 | 1 | working directory collapses to its last folder |
-| 2 | phase collapses to `3/5`, losing both the title and the word |
+| 2 | phase drops the title, keeping the glyph and `3/5` |
 | 3 | working directory drops |
 | 4 | usage bar becomes a single separator in the percentage's own colour |
 | 5 | phase number drops |
@@ -104,6 +104,10 @@ The phase group parses the first plan doc it finds, trying `$cwd/PLAN.md`, `$cwd
 | `- [ ]` | pending |
 
 Both numbers come from the plan's own `Phase N` labels when it has any, so a plan numbered 0 to 5 reads `3/5`. The word `Phase` is not printed: beside a title, a bare fraction reads as one without spending the columns.
+
+If a checklist item starts with `**title**`, optionally after `Phase N:`, only the text between the first pair of bold markers counts as the title. Both `- [ ] **Setup**: install tools` and `[ ] **Setup** install tools` give `Setup`. The colon is optional, and a checkbox followed directly by a bold title can omit the list bullet.
+
+The 32 character limit applies to the parsed title, not the whole checklist item. Longer titles leave just the phase number and any status glyph. Shorter titles can still be dropped if the line does not fit.
 
 ### Which phase gets named
 

@@ -17,6 +17,19 @@ margin="${CLAUDE_STATUSLINE_MARGIN:-4}"
 check=0
 [ "${1:-}" = "--check" ] && check=1
 
+# The interpreter the script under test runs on. macOS ships bash 3.2 as
+# /bin/bash and a PATH can put it ahead of Homebrew's, which is how a session
+# came to run the status line on it and print a Chinese plan title 6 columns long,
+# so a check runs the whole matrix on it as well as on the default.
+bash_bin="${CLAUDE_STATUSLINE_TEST_BASH:-bash}"
+legacy_rc=0
+if [ "$check" -eq 1 ] && [ -z "${CLAUDE_STATUSLINE_TEST_BASH:-}" ] && [ -x /bin/bash ] \
+   && [ "$(/bin/bash -c 'echo "${BASH_VERSINFO[0]}"')" -lt 4 ]; then
+  echo "── bash 3.2 (/bin/bash) ──"
+  CLAUDE_STATUSLINE_TEST_BASH=/bin/bash "${BASH_SOURCE[0]}" --check || legacy_rc=1
+  echo "── default bash ──"
+fi
+
 fixtures="$(mktemp -d)"
 trap 'rm -rf "$fixtures"' EXIT
 
@@ -67,7 +80,7 @@ export CLAUDE_STATUSLINE_STATE="$fixtures/flash-state"
 render() {
   rm -f "$fixtures/render-state"
   printf '%s' "$2" \
-    | env COLUMNS="$1" CLAUDE_STATUSLINE_STATE="$fixtures/render-state" bash "$script"
+    | env COLUMNS="$1" CLAUDE_STATUSLINE_STATE="$fixtures/render-state" "$bash_bin" "$script"
 }
 
 # render with the flash clock and its state file pinned, for the cases that turn
@@ -76,7 +89,7 @@ render() {
 render_at() { # clock, state file, columns, payload
   printf '%s' "$4" \
     | env COLUMNS="$3" CLAUDE_STATUSLINE_NOW="$1" CLAUDE_STATUSLINE_STATE="$2" \
-          CLAUDE_STATUSLINE_FLASH="${FLASH_OVERRIDE:-5}" bash "$script"
+          CLAUDE_STATUSLINE_FLASH="${FLASH_OVERRIDE:-5}" "$bash_bin" "$script"
 }
 
 # The phase group, or an empty string when there is none. Anchored to its leading
@@ -228,10 +241,25 @@ payload_wide='{"cwd":"'"$wide_dir"'","session_id":"wide","model":{"display_name"
 wide_floor=$(( 19 + 2 + 3 + margin ))   # model, two spaces, "24%", the margin
 
 [ "$check" -eq 0 ] && echo && echo "── wide text ──"
-wide_nat="$(printf '%s' "$payload_wide" | env -u COLUMNS bash "$script" | strip | cols)"
+wide_nat="$(printf '%s' "$payload_wide" | env -u COLUMNS "$bash_bin" "$script" | strip | cols)"
 for ((w = wide_nat + margin; w >= wide_floor; w--)); do
   case_render "wide $w" "$w" "$payload_wide"
 done
+
+# A home directory shortens to a bare ~. bash 3.2 keeps the backslash of a literal
+# \~ in a pattern replacement, which printed "\~/proj" and cost nothing in width
+# because the backslash sat inside the measured string.
+[ "$check" -eq 0 ] && echo && echo "── home shortening ──"
+home_out="$(printf '%s' '{"cwd":"/home-fixture/proj","model":{"display_name":"M"}}' \
+  | env HOME=/home-fixture COLUMNS=120 "$bash_bin" "$script" | strip)"
+if [ "$check" -eq 0 ]; then
+  printf '%s\n' "$home_out"
+elif [ "${home_out#"~/proj"}" != "$home_out" ]; then
+  pass=$((pass + 1))
+else
+  fail=$((fail + 1))
+  printf 'FAIL  %-34s got [%s]\n' "home shortening" "$home_out" >&2
+fi
 
 [ "$check" -eq 0 ] && echo && echo "── effort levels ──"
 for e in low medium high xhigh max bogus; do
@@ -444,7 +472,7 @@ ctx_group() {
 
 ctx_read() { # total_input_tokens, used_percentage, optional context_window_size
   printf '%s' "{\"cwd\":\"$ctx_dir\",\"session_id\":\"context\",\"context_window\":{\"total_input_tokens\":$1,\"used_percentage\":$2${3:+,\"context_window_size\":$3}}}" \
-    | env COLUMNS=200 CLAUDE_STATUSLINE_STATE="$ctx_state" bash "$script" | strip | ctx_group
+    | env COLUMNS=200 CLAUDE_STATUSLINE_STATE="$ctx_state" "$bash_bin" "$script" | strip | ctx_group
 }
 
 ctx_step() { # label, tokens, used, expected, optional window size
@@ -545,7 +573,7 @@ case_ladder() {
 
   # Natural content width: with COLUMNS unset there is no budget, so nothing is
   # shed and nothing is padded.
-  nat="$(printf '%s' "$ladder_payload" | env -u COLUMNS bash "$script" | strip | cols)"
+  nat="$(printf '%s' "$ladder_payload" | env -u COLUMNS "$bash_bin" "$script" | strip | cols)"
 
   : > "$raw"
   w=$((nat + margin))
@@ -629,7 +657,7 @@ if [ "$check" -eq 1 ]; then
   for width in 60 90 160 200 240; do
     for name in gitfull payload_check payload_arrow; do
       eval "body=\$$name"
-      out="$(printf '%s' "$body" | env COLUMNS="$width" LC_ALL=C LANG=C bash "$script" | strip | cols)"
+      out="$(printf '%s' "$body" | env COLUMNS="$width" LC_ALL=C LANG=C "$bash_bin" "$script" | strip | cols)"
       want=$((width - margin))
       if [ "$out" -eq "$want" ]; then
         pass=$((pass + 1))
@@ -640,5 +668,5 @@ if [ "$check" -eq 1 ]; then
     done
   done
   printf '\n%d passed, %d failed\n' "$pass" "$fail"
-  [ "$fail" -eq 0 ] || exit 1
+  [ "$fail" -eq 0 ] && [ "$legacy_rc" -eq 0 ] || exit 1
 fi

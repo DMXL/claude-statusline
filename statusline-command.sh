@@ -53,9 +53,13 @@ fi
 case "$saved_tokens" in *[!0-9]*) saved_tokens=""; saved_used="" ;; esac
 case "$saved_used"   in *[!0-9]*) saved_tokens=""; saved_used="" ;; esac
 
-# Shorten home directory to ~
+# Shorten home directory to ~. The replacement goes through a variable because
+# bash 3.2, which macOS ships as /bin/bash and which a PATH can put ahead of
+# Homebrew's, keeps the backslash of a literal \~ and prints "\~/Work", where 5.x
+# drops it. A variable holding ~ is taken literally by both.
 home="$HOME"
-short_cwd="${cwd/#$home/\~}"
+tilde='~'
+short_cwd="${cwd/#$home/$tilde}"
 
 # Git branch (skip optional lock to avoid hangs).
 #
@@ -351,17 +355,37 @@ C_USE_FULL=196        # 90% and over, red
 # right half, which is the usage percentage. Everything user supplied can be
 # wide: a plan title, a directory name, a branch.
 #
-# The codepoint comes from printf's "'c" form, which is a builtin, so the loop
-# costs no process. It steps by character rather than by byte, which is what
-# ${s:0:1} does under a UTF-8 locale. Ranges are the East Asian Wide and
-# Fullwidth blocks plus the emoji planes. Private use is deliberately absent:
-# the Nerd Font glyphs live there and print one column.
+# The codepoint is decoded from UTF-8 bytes by hand, with the locale pinned to C
+# so that ${s:0:1} is a byte and printf's "'c" form is that byte's value, both
+# builtins, so the loop costs no process. Asking printf for a whole multibyte
+# character is not portable: bash 3.2 answers with the first byte as a signed
+# char (-26 for 数), which lands outside every wide range, so each wide character
+# measured one column short and a Chinese plan title ran the line 6 columns long.
+# Decoding the bytes gives the same answer under bash 3.2 and 5.x, and under any
+# locale the harness happens to hand down. Ranges are the East Asian Wide and Fullwidth blocks plus the emoji planes.
+# Private use is deliberately absent: the Nerd Font glyphs live there and print
+# one column.
 measure() {
-  local s="$1" c cp
+  local LC_ALL=C s="$1" run c b cp n
   dw=0
   while [ -n "$s" ]; do
+    # A run of printable ASCII is counted whole, which is nearly every cell. The
+    # range is byte order here because the locale is C.
+    run="${s%%[!\ -~]*}"
+    if [ -n "$run" ]; then dw=$((dw + ${#run})); s="${s:${#run}}"; continue; fi
     c="${s:0:1}"; s="${s:1}"
-    printf -v cp '%d' "'$c"
+    printf -v b '%d' "'$c"; (( b < 0 )) && b=$((b + 256))
+    if   (( b < 128 ));  then dw=$((dw + 1)); continue   # a control character
+    elif (( b >= 240 )); then cp=$((b & 7));  n=3
+    elif (( b >= 224 )); then cp=$((b & 15)); n=2
+    elif (( b >= 192 )); then cp=$((b & 31)); n=1
+    else continue   # a stray continuation byte prints nothing of its own
+    fi
+    while (( n > 0 )) && [ -n "$s" ]; do
+      c="${s:0:1}"; s="${s:1}"
+      printf -v b '%d' "'$c"; (( b < 0 )) && b=$((b + 256))
+      cp=$(( (cp << 6) | (b & 63) )); n=$((n - 1))
+    done
     dw=$((dw + 1))
     if (( cp >= 0x1100 && cp <= 0x115F || cp >= 0x2E80 && cp <= 0x303E ||
           cp >= 0x3041 && cp <= 0x33FF || cp >= 0x3400 && cp <= 0x4DBF ||

@@ -156,6 +156,8 @@ The clock is `$EPOCHSECONDS`, which is bash 5. With no clock the group settles o
 ./test/render-cases.sh --check  # assert widths and exit non-zero on drift
 ```
 
+When `/bin/bash` is older than 4, as it is on macOS, `--check` runs the whole matrix on it first and then on the default `bash`, and fails if either does. The harness spawns `bash` through its own PATH, so which one a session gets is not under this script's control: sessions started by one launcher on the author's machine got 3.2 and the rest got 5.x. `CLAUDE_STATUSLINE_TEST_BASH` pins a single interpreter instead. The script has to stay valid bash 3.2, and on 3.2 there is no `$EPOCHSECONDS`, so the phase group never shows its acknowledgement form there.
+
 The suite covers every optional field, all five effort levels, the usage thresholds, the no-git and no-plan paths, malformed stdin, and right-alignment under both a UTF-8 locale and `LC_ALL=C`. Both glyph forms of the phase group get their own width cases in both locales, since a glyph is one column and three bytes and a form that let one into its measured copy would run two columns long with nothing about the line looking wrong.
 
 A plan titled in Chinese gets a sweep of its own, from the natural width down to the floor. It is the case a character count gets wrong rather than a glyph: eight ideographs are eight characters and sixteen columns, and a script that measures them as eight runs the line eight columns long, whereupon the harness truncates the usage percentage. The suite counts printed columns throughout, not characters, so it agrees with the terminal rather than with a buggy script.
